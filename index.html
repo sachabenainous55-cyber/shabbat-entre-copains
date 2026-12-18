@@ -308,7 +308,7 @@ function installShim(){
  const enc=v=>({j:JSON.stringify(v)});
  const dec=o=>{try{return JSON.parse(o.j)}catch(e){return null}};
  async function poll(){
-  try{const r=await fetch(FB+'/rooms/'+ROOM+'.json',{cache:'no-store'});if(!r.ok)return;const d=(await r.json())||{};
+  try{const r=await fetch(FB+'/rooms/'+ROOM+'.json?'+await au(),{cache:'no-store'});if(!r.ok)return;const d=(await r.json())||{};
    for(const c of['p','r']){const m=d[c]||{},sig=JSON.stringify(m);if(sig===last[c])continue;last[c]=sig;
     const docsL=Object.keys(m).map(id=>({id,data:()=>dec(m[id])}));cbs[c].forEach(f=>f({docs:docsL,metadata:{fromCache:false}}))}
   }catch(e){}}
@@ -323,13 +323,17 @@ function installShim(){
   doc(path){
    if(path.startsWith(priv)){const id=path.split('/').pop();return{async set(v){const o=lsAll();o[id]=v;lsPut(LS,JSON.stringify(o))},async delete(){const o=lsAll();delete o[id];lsPut(LS,JSON.stringify(o))}}}
    const[col,id]=path.split('/'),u=URL_(colKey[col])+'/'+encodeURIComponent(id)+'.json';
-   return{async set(v){const r=await fetch(u,{method:'PUT',body:JSON.stringify(enc(v))});if(!r.ok)throw new Error('w'+r.status);poll()},async delete(){const r=await fetch(u,{method:'DELETE'});if(!r.ok)throw new Error('d'+r.status);poll()}}}};
- window.claude={use:async k=>k==='db'?db:{id:async()=>me,canEdit:async()=>isEdit,can:async()=>true}};
+   return{async set(v){if(col==='shared'&&!(await claim()))throw new Error('owner');const r=await fetch(u+'?'+await au(),{method:'PUT',body:JSON.stringify(enc(v))});if(!r.ok)throw new Error('w'+r.status);poll()},async delete(){if(col==='shared'&&!(await claim()))throw new Error('owner');const r=await fetch(u+'?'+await au(),{method:'DELETE'});if(!r.ok)throw new Error('d'+r.status);poll()}}}};
+ const au=async()=>{try{return ACC.fb&&ACC.fb.currentUser?'auth='+await ACC.fb.currentUser.getIdToken():''}catch(e){return''}};
+ const idP=()=>new Promise(r=>{if(ACC.user)return r(ACC.user.uid);const t=setTimeout(()=>r(null),3500);ACC.waiters.push(u=>{clearTimeout(t);r(u)})});
+ let claimP=null;
+ const claim=()=>claimP||(claimP=(async()=>{const me2=ACC.user&&ACC.user.uid;if(!me2)return false;const o=FB+'/rooms/'+ROOM+'/owner.json?'+await au();const r=await fetch(o);const cur=r.ok?await r.json():null;if(cur)return cur===me2;const w=await fetch(o,{method:'PUT',body:JSON.stringify(me2)});return w.ok})().then(ok=>{if(!ok)claimP=null;return ok},e=>{claimP=null;return false}));
+ window.claude={use:async k=>k==='db'?db:{id:async()=>{const u=await idP();ACC.idUsed=u||me;return ACC.idUsed},canEdit:async()=>isEdit,can:async()=>true}};
 }
 installShim();
 /* Compte Google (Firebase Auth, chargé à la demande) : retrouver son Shabbat sur un autre appareil */
 const FBC={apiKey:'AIzaSyCl0QBW3xYaHKdNVMaivdqkEkVwIz8iIBE',authDomain:'shabbat-entre-copains.firebaseapp.com',projectId:'shabbat-entre-copains',appId:'1:47565648495:web:e69d7dea16ce16fa09139a'};
-const ACC={user:null,busy:false,fb:null};window.ACC=ACC;
+const ACC={user:null,busy:false,fb:null,waiters:[],idUsed:null};window.ACC=ACC;
 const loadJS=u=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=ko;document.head.appendChild(s)});
 async function accInit(){
  if(inClaude())return;
@@ -341,7 +345,7 @@ async function accLib(){
  const V='10.12.2',B='https://www.gstatic.com/firebasejs/'+V+'/';
  await loadJS(B+'firebase-app-compat.js');await loadJS(B+'firebase-auth-compat.js');
  const app=firebase.apps.length?firebase.app():firebase.initializeApp(FBC);ACC.fb=firebase.auth(app);
- ACC.fb.onAuthStateChanged(async u=>{ACC.user=u&&!u.isAnonymous?{uid:u.uid,name:u.displayName||'',photo:u.photoURL||'',email:u.email||''}:null;ACC.ready=true;if(ACC.user){lsPut('shabbat-acc','1');await profLoad()}gateRender();accSync();rerender()});
+ ACC.fb.onAuthStateChanged(async u=>{ACC.user=u&&!u.isAnonymous?{uid:u.uid,name:u.displayName||'',photo:u.photoURL||'',email:u.email||''}:null;ACC.ready=true;if(ACC.user){lsPut('shabbat-acc','1');if(ACC.idUsed&&ACC.idUsed!==ACC.user.uid){location.reload();return}ACC.waiters.splice(0).forEach(f=>f(ACC.user.uid));await profLoad()}gateRender();accSync();rerender()});
  return ACC.fb}
 function rerender(){try{if(typeof render==='function'&&!document.querySelector('input:focus,textarea:focus,select:focus'))render()}catch(e){}}
 const PK='shabbat-prof';
