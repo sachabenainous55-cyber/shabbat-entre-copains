@@ -45,7 +45,7 @@ async function show(u){
  app.innerHTML='<div class="center"><p>Chargement des données…</p></div>';
  try{
   const t=await u.getIdToken();
-  const [us,gs,rs,hs]=await Promise.all([get('/users',t),get('/guests',t),get('/rooms',t),get('/hits',t)]);
+  const [us,gs,rs,hs,os]=await Promise.all([get('/users',t),get('/guests',t),get('/rooms',t),get('/hits',t),get('/opens',t)]);
   const hits=hs||{},hd=Object.keys(hits),vis=new Set(),hday={};hd.forEach(d=>{const o=hits[d]||{};hday[d]={v:Object.keys(o).length,o:Object.values(o).reduce((x,y)=>x+(+y||0),0)};Object.keys(o).forEach(v=>vis.add(v))});const opens=hd.reduce((x,d)=>x+hday[d].o,0),td=dk(new Date());
   const users=Object.entries(us).map(([id,v])=>({id,...(v.profile||{}),...(v.seen?{seenAt:v.seen.last,n:v.seen.n}:{})})).filter(x=>x.ok);
   const guests=Object.entries(gs).map(([id,v])=>({id,...v}));
@@ -69,10 +69,28 @@ async function show(u){
   </div>
   <section><h2>Visiteurs uniques par jour, 14 derniers jours</h2><div class="bars">${days.map(d=>{const m=Math.max(1,...days.map(x=>(hday[x]||{v:0}).v));const v=(hday[d]||{v:0}).v;return `<div><em>${v}</em><i style="height:${Math.round(v/m*90)}%"></i><em>${d.slice(8)}/${d.slice(5,7)}</em></div>`}).join('')}</div><p class="note">Compté depuis la mise en ligne du compteur ; un visiteur = un navigateur.</p></section>
   <section><h2>Nouvelles personnes, 14 derniers jours</h2><div class="bars">${days.map(d=>`<div><em>${cnt[d]||0}</em><i style="height:${Math.round((cnt[d]||0)/mx*90)}%"></i><em>${d.slice(8)}/${d.slice(5,7)}</em></div>`).join('')}</div></section>
+  <section id="who"></section>
   <section><h2>Comptes Google</h2><table><tr><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Adresse</th><th>Ville</th><th>Créé</th><th>Dernière visite</th><th>Visites</th></tr>${users.sort((a,b)=>(b.created||0)-(a.created||0)).map(x=>`<tr><td>${esc(x.first)} ${esc(x.last)}</td><td>${esc(x.email)}</td><td>${esc(x.phone)}</td><td>${esc(x.addr)}</td><td>${esc(x.city)}</td><td>${fd(x.created)}</td><td>${fd(x.seenAt)}</td><td>${x.n||''}</td></tr>`).join('')||'<tr><td colspan="8">Aucun</td></tr>'}</table></section>
   <section><h2>Invités (ont rejoint avec un code)</h2><table><tr><th>Prénom</th><th>Date</th><th>Shabbat</th></tr>${guests.sort((a,b)=>(b.at||0)-(a.at||0)).map(x=>`<tr><td>${esc(x.name)}</td><td>${fd(x.at)}</td><td>${esc(x.room)}</td></tr>`).join('')||'<tr><td colspan="3">Aucun invité enregistré pour l’instant</td></tr>'}</table><p class="note">Les invités d’avant la mise en place de ce suivi ne sont pas listés.</p></section>
   <section><h2>Shabbats</h2><table><tr><th>Code</th><th>Organisateur</th><th>Réponses</th><th>Éléments</th></tr>${rooms.map(x=>`<tr><td>${esc(x.code)}</td><td>${esc(owners[x.owner]||x.owner)}</td><td>${x.people}</td><td>${x.items}</td></tr>`).join('')||'<tr><td colspan="4">Aucun</td></tr>'}</table></section>
   <p><button id="csv">Exporter les comptes (CSV)</button> <button id="out">Se déconnecter</button></p>`;
+  const slug=n=>{let s=String(n).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,30);if(!s){let h=0;for(const c of String(n))h=(h*31+c.charCodeAt(0))>>>0;s='x'+h.toString(36)}return s};
+  const codes=rooms.map(x=>x.code).filter(Boolean);
+  const LS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||'';localStorage.setItem(k,v)}catch(e){return ''}};
+  const who=()=>{
+   const typed=LS('adm-names').split(/[\n,]+/).map(s=>s.trim()).filter(Boolean),op=os||{},rowsM={};
+   typed.forEach(n=>{rowsM[slug(n)]={name:n}});Object.entries(op).forEach(([k,v])=>{rowsM[k]={...(rowsM[k]||{}),...v,name:(rowsM[k]&&rowsM[k].name)||v.name||k}});
+   const code=LS('adm-code')||codes[0]||'',base=location.origin,L=(n,fr)=>base+(fr?'/fr.html':'/')+'?c='+encodeURIComponent(code)+'&u='+encodeURIComponent(n);
+   const rowsA=Object.entries(rowsM).sort((x,y)=>((y[1].last||0)-(x[1].last||0)));
+   const opened=rowsA.filter(r=>r[1].n).length;
+   $('#who').innerHTML=`<h2>Qui a ouvert ton lien</h2><p class="note">Écris les prénoms de tes copains (un par ligne), choisis le Shabbat, puis envoie à chacun <b>son</b> lien. Tu verras ici qui a ouvert.</p>
+   <p><textarea id="wn" rows="3" style="width:100%;max-width:420px;padding:8px;border-radius:8px;border:1px solid #ccc" placeholder="Aaron&#10;Noam&#10;Ruben">${esc(typed.join('\n'))}</textarea></p>
+   <p>Shabbat : <select id="wc">${codes.map(c=>`<option ${c===code?'selected':''}>${esc(c)}</option>`).join('')||'<option>—</option>'}</select> <button id="wg">Mettre à jour</button> <b style="margin-left:12px">${opened} / ${rowsA.length} ont ouvert</b></p>
+   <table><tr><th>Prénom</th><th>Statut</th><th>1re ouverture</th><th>Dernière</th><th>Ouvertures</th><th>Liens à envoyer</th></tr>${rowsA.map(([k,v])=>`<tr><td>${esc(v.name)}</td><td>${v.n?'✅ a ouvert':'⏳ pas encore'}</td><td>${fd(v.first)}</td><td>${fd(v.last)}</td><td>${v.n||0}</td><td><button data-cp="${esc(L(v.name,true))}">Copier FR</button> <button data-cp="${esc(L(v.name,false))}">Copier EN</button> <button data-wa="${esc(L(v.name,true))}">WhatsApp</button></td></tr>`).join('')||'<tr><td colspan="6">Ajoute des prénoms ci-dessus</td></tr>'}</table>`;
+   $('#wg').onclick=()=>{LS('adm-names',$('#wn').value);LS('adm-code',$('#wc').value);who()};
+   document.querySelectorAll('#who [data-cp]').forEach(b=>b.onclick=()=>{navigator.clipboard.writeText(b.dataset.cp).then(()=>{b.textContent='Copié ✓'})});
+   document.querySelectorAll('#who [data-wa]').forEach(b=>b.onclick=()=>window.open('https://wa.me/?text='+encodeURIComponent('Chabbat chalom ! Voici ton lien pour le Shabbat : '+b.dataset.wa),'_blank','noopener'));
+  };who();
   $('#out').onclick=()=>auth.signOut();
   $('#csv').onclick=()=>{const rows=[['prenom','nom','email','telephone','adresse','ville','cree','derniere_visite','visites'],...users.map(x=>[x.first,x.last,x.email,x.phone,x.addr,x.city,fd(x.created),fd(x.seenAt),x.n||''])];
    const csv=rows.map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='comptes.csv';a.click()};
