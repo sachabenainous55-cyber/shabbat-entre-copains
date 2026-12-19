@@ -343,6 +343,11 @@ function installShim(){
  window.claude={use:async k=>k==='db'?db:{id:async()=>{const u=await idP();ACC.idUsed=u||me;return ACC.idUsed},canEdit:async()=>isEdit,can:async()=>true}};
 }
 installShim();
+/* compteur d'ouvertures anonyme : 1 visiteur = 1 identifiant aléatoire, aucune donnée personnelle */
+(function(){try{if(sessionStorage.getItem('shb-hit'))return;sessionStorage.setItem('shb-hit','1');
+let v=localStorage.getItem('shb-vid');if(!v){v=Array.from(crypto.getRandomValues(new Uint8Array(10))).map(b=>(b%36).toString(36)).join('');localStorage.setItem('shb-vid',v)}
+const d=new Date(),k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),ck='shb-n-'+k,n=(+localStorage.getItem(ck)||0)+1;localStorage.setItem(ck,n);
+fetch(FB+'/hits/'+k+'/'+v+'.json',{method:'PUT',body:JSON.stringify(Math.min(n,400)),keepalive:true}).catch(()=>{})}catch(e){}})();
 /* Compte Google (Firebase Auth, chargé à la demande) : retrouver son Shabbat sur un autre appareil */
 const FBC={apiKey:'AIzaSyCl0QBW3xYaHKdNVMaivdqkEkVwIz8iIBE',authDomain:'shabbat-entre-copains.firebaseapp.com',projectId:'shabbat-entre-copains',appId:'1:47565648495:web:e69d7dea16ce16fa09139a'};
 const ACC={user:null,busy:false,fb:null,waiters:[],idUsed:null,guest:null,mode:''};window.ACC=ACC;

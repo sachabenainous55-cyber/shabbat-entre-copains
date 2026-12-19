@@ -45,7 +45,8 @@ async function show(u){
  app.innerHTML='<div class="center"><p>Chargement des données…</p></div>';
  try{
   const t=await u.getIdToken();
-  const [us,gs,rs]=await Promise.all([get('/users',t),get('/guests',t),get('/rooms',t)]);
+  const [us,gs,rs,hs]=await Promise.all([get('/users',t),get('/guests',t),get('/rooms',t),get('/hits',t)]);
+  const hits=hs||{},hd=Object.keys(hits),vis=new Set(),hday={};hd.forEach(d=>{const o=hits[d]||{};hday[d]={v:Object.keys(o).length,o:Object.values(o).reduce((x,y)=>x+(+y||0),0)};Object.keys(o).forEach(v=>vis.add(v))});const opens=hd.reduce((x,d)=>x+hday[d].o,0),td=dk(new Date());
   const users=Object.entries(us).map(([id,v])=>({id,...(v.profile||{}),...(v.seen?{last:v.seen.last,n:v.seen.n}:{})})).filter(x=>x.ok);
   const guests=Object.entries(gs).map(([id,v])=>({id,...v}));
   const rooms=Object.entries(rs).map(([id,v])=>({id,code:v.code||'',owner:v.owner||'',people:Object.keys(v.r||{}).length,items:Object.keys(v.p||{}).length}));
@@ -56,6 +57,9 @@ async function show(u){
   const mx=Math.max(1,...days.map(d=>cnt[d]||0));
   app.innerHTML=`
   <div class="kpis">
+   <div class="k"><b>${vis.size}</b><span>visiteurs uniques (site ouvert)</span></div>
+   <div class="k"><b>${opens}</b><span>ouvertures du site</span></div>
+   <div class="k"><b>${(hday[td]||{v:0}).v}</b><span>visiteurs aujourd’hui</span></div>
    <div class="k"><b>${users.length+guests.length}</b><span>personnes au total</span></div>
    <div class="k"><b>${users.length}</b><span>comptes Google (organisateurs)</span></div>
    <div class="k"><b>${guests.length}</b><span>invités (avec code)</span></div>
@@ -63,6 +67,7 @@ async function show(u){
    <div class="k"><b>${replies}</b><span>réponses de participants</span></div>
    <div class="k"><b>${logins}</b><span>connexions (comptes Google)</span></div>
   </div>
+  <section><h2>Visiteurs uniques par jour, 14 derniers jours</h2><div class="bars">${days.map(d=>{const m=Math.max(1,...days.map(x=>(hday[x]||{v:0}).v));const v=(hday[d]||{v:0}).v;return `<div><em>${v}</em><i style="height:${Math.round(v/m*90)}%"></i><em>${d.slice(8)}/${d.slice(5,7)}</em></div>`}).join('')}</div><p class="note">Compté depuis la mise en ligne du compteur ; un visiteur = un navigateur.</p></section>
   <section><h2>Nouvelles personnes, 14 derniers jours</h2><div class="bars">${days.map(d=>`<div><em>${cnt[d]||0}</em><i style="height:${Math.round((cnt[d]||0)/mx*90)}%"></i><em>${d.slice(8)}/${d.slice(5,7)}</em></div>`).join('')}</div></section>
   <section><h2>Comptes Google</h2><table><tr><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Adresse</th><th>Ville</th><th>Créé</th><th>Dernière visite</th><th>Visites</th></tr>${users.sort((a,b)=>(b.created||0)-(a.created||0)).map(x=>`<tr><td>${esc(x.first)} ${esc(x.last)}</td><td>${esc(x.email)}</td><td>${esc(x.phone)}</td><td>${esc(x.addr)}</td><td>${esc(x.city)}</td><td>${fd(x.created)}</td><td>${fd(x.last)}</td><td>${x.n||''}</td></tr>`).join('')||'<tr><td colspan="8">Aucun</td></tr>'}</table></section>
   <section><h2>Invités (ont rejoint avec un code)</h2><table><tr><th>Prénom</th><th>Date</th><th>Shabbat</th></tr>${guests.sort((a,b)=>(b.at||0)-(a.at||0)).map(x=>`<tr><td>${esc(x.name)}</td><td>${fd(x.at)}</td><td>${esc(x.room)}</td></tr>`).join('')||'<tr><td colspan="3">Aucun invité enregistré pour l’instant</td></tr>'}</table><p class="note">Les invités d’avant la mise en place de ce suivi ne sont pas listés.</p></section>
