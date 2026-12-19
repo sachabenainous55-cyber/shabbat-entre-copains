@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Admin · Shabbat entre copains</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f6f4ef;color:#13203a}
+header{background:#0b1120;color:#fff;padding:14px 20px;display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+header h1{font-size:18px;margin:0}header small{opacity:.7}
+main{max-width:1100px;margin:0 auto;padding:20px}
+.center{min-height:70vh;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;text-align:center}
+button{font:600 15px inherit;font-family:inherit;border-radius:10px;border:1px solid #13203a33;background:#fff;color:#13203a;padding:10px 16px;cursor:pointer}
+button.p{background:#e5853a;border-color:#e5853a;color:#0b1120}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:20px}
+.k{background:#fff;border-radius:14px;padding:16px;box-shadow:0 1px 3px #0001}
+.k b{display:block;font-size:34px;line-height:1.1}.k span{opacity:.7;font-size:14px}
+section{background:#fff;border-radius:14px;padding:16px;margin-bottom:20px;box-shadow:0 1px 3px #0001;overflow:auto}
+h2{margin:0 0 12px;font-size:18px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #e8e4da;white-space:nowrap}th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;opacity:.7}
+.bars{display:flex;align-items:flex-end;gap:6px;height:130px}.bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;font-size:11px;height:100%}.bars i{display:block;width:100%;background:#e5853a;border-radius:4px 4px 0 0;min-height:2px}.bars em{font-style:normal;opacity:.7}
+.note{font-size:13px;opacity:.7}
+</style>
+</head>
+<body>
+<header><h1>Shabbat entre copains · Admin</h1><small id="who"></small></header>
+<main id="app"><div class="center"><p>Chargement…</p></div></main>
+<script>
+const ADMIN_UID='M5IRNry95vgFNGh9gYRKoS2kTVV2',ADMIN_MAIL='sacha.benainous.55@gmail.com';
+const FB='https://shabbat-entre-copains-default-rtdb.firebaseio.com';
+const FBC={apiKey:'AIzaSyCl0QBW3xYaHKdNVMaivdqkEkVwIz8iIBE',authDomain:'shabbat-entre-copains.firebaseapp.com',projectId:'shabbat-entre-copains',appId:'1:47565648495:web:e69d7dea16ce16fa09139a'};
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const loadJS=u=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=ko;document.head.appendChild(s)});
+const fd=t=>t?new Date(t).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+const dk=t=>new Date(t).toLocaleDateString('fr-CA');
+let auth;
+function login(msg){app.innerHTML=`<div class="center"><h2>Accès réservé</h2><p>${esc(msg||'Connecte-toi avec le compte administrateur.')}</p><button class="p" id="in">Se connecter avec Google</button></div>`;$('#in').onclick=async()=>{try{await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())}catch(e){try{await auth.signInWithRedirect(new firebase.auth.GoogleAuthProvider())}catch(x){login('Connexion impossible.')}}}}
+async function get(path,t){const r=await fetch(FB+path+'.json?auth='+t);if(!r.ok)throw new Error(path+' '+r.status);return (await r.json())||{}}
+async function show(u){
+ $('#who').textContent=u.email;
+ if(u.uid!==ADMIN_UID){login('Ce compte n’a pas accès.');return}
+ app.innerHTML='<div class="center"><p>Chargement des données…</p></div>';
+ try{
+  const t=await u.getIdToken();
+  const [us,gs,rs]=await Promise.all([get('/users',t),get('/guests',t),get('/rooms',t)]);
+  const users=Object.entries(us).map(([id,v])=>({id,...(v.profile||{}),...(v.seen?{last:v.seen.last,n:v.seen.n}:{})})).filter(x=>x.ok);
+  const guests=Object.entries(gs).map(([id,v])=>({id,...v}));
+  const rooms=Object.entries(rs).map(([id,v])=>({id,code:v.code||'',owner:v.owner||'',people:Object.keys(v.r||{}).length,items:Object.keys(v.p||{}).length}));
+  const logins=users.reduce((a,x)=>a+(x.n||0),0),replies=rooms.reduce((a,x)=>a+x.people,0);
+  const owners={};users.forEach(x=>owners[x.id]=(x.first||'')+' '+(x.last||''));
+  const days=[];for(let i=13;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days.push(dk(d))}
+  const cnt={};users.forEach(x=>{if(x.created)cnt[dk(x.created)]=(cnt[dk(x.created)]||0)+1});guests.forEach(x=>{if(x.at)cnt[dk(x.at)]=(cnt[dk(x.at)]||0)+1});
+  const mx=Math.max(1,...days.map(d=>cnt[d]||0));
+  app.innerHTML=`
+  <div class="kpis">
+   <div class="k"><b>${users.length+guests.length}</b><span>personnes au total</span></div>
+   <div class="k"><b>${users.length}</b><span>comptes Google (organisateurs)</span></div>
+   <div class="k"><b>${guests.length}</b><span>invités (avec code)</span></div>
+   <div class="k"><b>${rooms.length}</b><span>Shabbats créés</span></div>
+   <div class="k"><b>${replies}</b><span>réponses de participants</span></div>
+   <div class="k"><b>${logins}</b><span>connexions (comptes Google)</span></div>
+  </div>
+  <section><h2>Nouvelles personnes, 14 derniers jours</h2><div class="bars">${days.map(d=>`<div><em>${cnt[d]||0}</em><i style="height:${Math.round((cnt[d]||0)/mx*90)}%"></i><em>${d.slice(8)}/${d.slice(5,7)}</em></div>`).join('')}</div></section>
+  <section><h2>Comptes Google</h2><table><tr><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Adresse</th><th>Ville</th><th>Créé</th><th>Dernière visite</th><th>Visites</th></tr>${users.sort((a,b)=>(b.created||0)-(a.created||0)).map(x=>`<tr><td>${esc(x.first)} ${esc(x.last)}</td><td>${esc(x.email)}</td><td>${esc(x.phone)}</td><td>${esc(x.addr)}</td><td>${esc(x.city)}</td><td>${fd(x.created)}</td><td>${fd(x.last)}</td><td>${x.n||''}</td></tr>`).join('')||'<tr><td colspan="8">Aucun</td></tr>'}</table></section>
+  <section><h2>Invités (ont rejoint avec un code)</h2><table><tr><th>Prénom</th><th>Date</th><th>Shabbat</th></tr>${guests.sort((a,b)=>(b.at||0)-(a.at||0)).map(x=>`<tr><td>${esc(x.name)}</td><td>${fd(x.at)}</td><td>${esc(x.room)}</td></tr>`).join('')||'<tr><td colspan="3">Aucun invité enregistré pour l’instant</td></tr>'}</table><p class="note">Les invités d’avant la mise en place de ce suivi ne sont pas listés.</p></section>
+  <section><h2>Shabbats</h2><table><tr><th>Code</th><th>Organisateur</th><th>Réponses</th><th>Éléments</th></tr>${rooms.map(x=>`<tr><td>${esc(x.code)}</td><td>${esc(owners[x.owner]||x.owner)}</td><td>${x.people}</td><td>${x.items}</td></tr>`).join('')||'<tr><td colspan="4">Aucun</td></tr>'}</table></section>
+  <p><button id="csv">Exporter les comptes (CSV)</button> <button id="out">Se déconnecter</button></p>`;
+  $('#out').onclick=()=>auth.signOut();
+  $('#csv').onclick=()=>{const rows=[['prenom','nom','email','telephone','adresse','ville','cree','derniere_visite','visites'],...users.map(x=>[x.first,x.last,x.email,x.phone,x.addr,x.city,fd(x.created),fd(x.last),x.n||''])];
+   const csv=rows.map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='comptes.csv';a.click()};
+ }catch(e){app.innerHTML='<div class="center"><p>Impossible de lire les données. Les règles de la base doivent autoriser ton compte.</p></div>'}
+}
+(async()=>{
+ try{const B='https://www.gstatic.com/firebasejs/10.12.2/';await loadJS(B+'firebase-app-compat.js');await loadJS(B+'firebase-auth-compat.js');
+  firebase.initializeApp(FBC);auth=firebase.auth();
+  auth.onAuthStateChanged(u=>{if(u&&!u.isAnonymous)show(u);else login()});
+  auth.getRedirectResult().catch(()=>{})
+ }catch(e){app.innerHTML='<div class="center"><p>Chargement impossible.</p></div>'}
+})();
+</script>
+</body>
+</html>

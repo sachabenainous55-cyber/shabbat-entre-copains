@@ -357,7 +357,7 @@ async function accLib(){
  const V='10.12.2',B='https://www.gstatic.com/firebasejs/'+V+'/';
  await loadJS(B+'firebase-app-compat.js');await loadJS(B+'firebase-auth-compat.js');
  const app=firebase.apps.length?firebase.app():firebase.initializeApp(FBC);ACC.fb=firebase.auth(app);
- ACC.fb.onAuthStateChanged(async u=>{ACC.user=u&&!u.isAnonymous?{uid:u.uid,name:u.displayName||'',photo:u.photoURL||'',email:u.email||''}:null;ACC.guest=u&&u.isAnonymous?{uid:u.uid}:null;ACC.ready=true;if(ACC.guest){lsPut('shabbat-acc','1');lsPut('shabbat-guest','1');if(ACC.idUsed&&ACC.idUsed!==ACC.guest.uid){location.reload();return}ACC.waiters.splice(0).forEach(f=>f(ACC.guest.uid))}if(ACC.user){lsPut('shabbat-acc','1');if(ACC.idUsed&&ACC.idUsed!==ACC.user.uid){location.reload();return}ACC.waiters.splice(0).forEach(f=>f(ACC.user.uid));await profLoad()}gateRender();accSync();rerender()});
+ ACC.fb.onAuthStateChanged(async u=>{ACC.user=u&&!u.isAnonymous?{uid:u.uid,name:u.displayName||'',photo:u.photoURL||'',email:u.email||''}:null;ACC.guest=u&&u.isAnonymous?{uid:u.uid}:null;ACC.ready=true;if(ACC.guest){lsPut('shabbat-acc','1');lsPut('shabbat-guest','1');if(ACC.idUsed&&ACC.idUsed!==ACC.guest.uid){location.reload();return}ACC.waiters.splice(0).forEach(f=>f(ACC.guest.uid))}if(ACC.user){lsPut('shabbat-acc','1');if(ACC.idUsed&&ACC.idUsed!==ACC.user.uid){location.reload();return}ACC.waiters.splice(0).forEach(f=>f(ACC.user.uid));await profLoad();seenLog()}gateRender();accSync();rerender()});
  return ACC.fb}
 function rerender(){try{if(typeof render==='function'&&!document.querySelector('input:focus,textarea:focus,select:focus'))render()}catch(e){}}
 const PK='shabbat-prof';const URLQ=(()=>{const q=new URLSearchParams(location.search);return{c:(q.get('c')||'').trim(),g:(q.get('g')||'').trim()}})();
@@ -367,10 +367,14 @@ async function profLoad(){
  if(ACC.prof&&ACC.prof.uid===u.uid&&ACC.prof.ok)return;
  try{const t=await ACC.fb.currentUser.getIdToken(),r=await fetch(FB+'/users/'+u.uid+'/profile.json?auth='+t);const d=r.ok?await r.json():null;
   if(d&&d.ok){ACC.prof={...d,uid:u.uid};lsPut(PK,JSON.stringify(ACC.prof))}else ACC.prof=null}catch(e){}}
+async function seenLog(){
+ if(ACC.seenDone||!ACC.user||!ACC.prof||!ACC.prof.ok)return;ACC.seenDone=true;
+ try{const t=await ACC.fb.currentUser.getIdToken(),u=FB+'/users/'+ACC.user.uid+'/seen.json?auth='+t,r=await fetch(u),d=r.ok?await r.json():null;
+  await fetch(u,{method:'PUT',body:JSON.stringify({last:Date.now(),n:((d&&d.n)||0)+1})})}catch(e){}}
 async function profSave(d){
- const u=ACC.user,t=await ACC.fb.currentUser.getIdToken(),o={...d,ok:true,email:u.email,uid:u.uid};
+ const u=ACC.user,t=await ACC.fb.currentUser.getIdToken(),o={...d,ok:true,email:u.email,uid:u.uid,created:(ACC.prof&&ACC.prof.created)||Date.now()};
  const r=await fetch(FB+'/users/'+u.uid+'/profile.json?auth='+t,{method:'PUT',body:JSON.stringify(o)});if(!r.ok)throw new Error('p'+r.status);
- ACC.prof=o;lsPut(PK,JSON.stringify(o));
+ ACC.prof=o;lsPut(PK,JSON.stringify(o));seenLog();
  const g=G();save({...g,name:o.first,addr:g.addr||o.addr})}
 const inClaude=()=>!!(window.claude?.use)&&!ROOM;
 const GLOGO='<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.2 5.5-4.7 7.2l7.6 5.9c4.4-4.1 6.9-10.1 6.9-17.6z"/><path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>';
@@ -401,6 +405,7 @@ document.addEventListener('submit',async e=>{const jf=e.target.closest&&e.target
  try{const a=await accLib();if(!a.currentUser)await a.signInAnonymously();const t=await a.currentUser.getIdToken();let room=lsGet(RJK);
   if(d.code){const c=String(d.code).trim().toUpperCase(),r=await fetch(FB+'/codes/'+encodeURIComponent(c)+'.json?auth='+t);room=r.ok?await r.json():null;if(!room){b.disabled=false;toast('Code introuvable');return}}
   else{const q=URLQ.g;if(!/^[a-z0-9]{12,40}$/i.test(q)){b.disabled=false;toast('Code introuvable');return}room=q}
+  try{await fetch(FB+'/guests/'+a.currentUser.uid+'.json?auth='+t,{method:'PUT',body:JSON.stringify({name:d.name.trim(),room:room,at:Date.now()})})}catch(e){}
   lsPut(RJK,room);lsPut('shabbat-guest','1');lsPut('shabbat-acc','1');lsPut('shabbat-guestname',d.name.trim());
   const g0=G();save({...g0,name:d.name.trim()});setTimeout(()=>{location.href=location.pathname},300)}
  catch(x){b.disabled=false;toast('Connexion impossible pour le moment')}return}
