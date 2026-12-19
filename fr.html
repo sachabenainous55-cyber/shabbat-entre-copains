@@ -285,6 +285,19 @@ const rep=(u,k)=>{const v=R.get(u)?.s?.[k];return v&&typeof v==='object'?v:null}
 const repOf=(k,pid)=>{for(const u of R.keys()){const v=rep(u,k);if(v&&v.pid===pid)return v}return null};
 const takers=(k,it)=>[...R.keys()].filter(u=>{const v=rep(u,k);return Array.isArray(v?.items)&&v.items.includes(it)});
 const nm=(p,u,k)=>{const v=rep(u,k),q=p.people.find(x=>x.id===v?.pid);return String(q?.name||v?.name||'Quelqu’un')};
+/* invités : celui qui rejoint avec le code est ajouté tout seul à la liste (côté organisateur), puis se relie à sa place (côté invité) */
+const nkey=x=>String(x||'').trim().toLowerCase();
+function autoGuests(){if(!edit||!shOk||!rOk)return;let ch=false;
+ for(const s of all('s')){if(!s.shared)continue;
+  for(const u of R.keys()){if(u===uid)continue;const v=rep(u,s.id);if(!v||v.pid||!nkey(v.name))continue;
+   if(s.people.some(p=>nkey(p.name)===nkey(v.name)))continue;
+   let p=s.people.find(p=>!p.name&&!p.cid);if(!p){p=person();s.people.push(p)}p.name=String(v.name).trim().slice(0,40);ch=true}
+  if(ch)save(s);ch=false}}
+function autoMe(){if(edit||!shOk||!rOk||canW===false)return;const nm0=String(G().name||'').trim().slice(0,40);if(!nm0)return;
+ for(const[k,sh]of SH){const m=rep(uid,k);
+  if(!m){reply(k,{name:nm0});return}
+  if(!m.pid&&Array.isArray(sh.people)){const used=new Set([...R.keys()].filter(u=>u!==uid).map(u=>rep(u,k)?.pid).filter(Boolean)),q=sh.people.find(p=>nkey(p.name)===nkey(nm0)&&!used.has(p.id));if(q){reply(k,{pid:q.id,name:nm0});return}}}}
+const autoSync=()=>{try{autoGuests();autoMe()}catch(e){}};
 function reply(k,o){if(!rOk){toast('Encore une seconde, la page charge');return}const old=R.get(uid),n=JSON.parse(JSON.stringify(old||{t:'r',s:{}}));n.s||={};n.s[k]={pid:'',name:'',paid:false,items:[],other:'',...n.s[k],...o};R.set(uid,n);
  rq=rq.then(()=>db.doc('replies/'+uid).set(n)).catch(()=>{if(R.get(uid)===n){old?R.set(uid,old):R.delete(uid)}canW=false;render();toast('Réponse refusée : il te faut un accès Contributeur')})}
 
@@ -443,7 +456,7 @@ const accHTML=()=>{const u=ACC.user,q=ACC.prof;if(!u&&ACC.guest)return `<section
 async function connect(){
  const t=setTimeout(()=>{if(state==='load'){state='mem';boot()}},10000);
  try{const c=window.claude;if(!c?.use)throw 0;const[d,u]=await Promise.all([c.use('db'),c.use('user')]);const id=d&&u&&await u.id();if(!id)throw 0;uid=id;edit=!!(await u.canEdit());try{canW=await u.can('data.write')}catch(e){}
-  db=d;base='data/users/'+id;watch('shared',SH,()=>{shOk=true;if(priv&&!busy)flush()});watch('replies',R,()=>{rOk=true});
+  db=d;base='data/users/'+id;watch('shared',SH,()=>{shOk=true;autoSync();if(priv&&!busy)flush()});watch('replies',R,()=>{rOk=true;autoSync()});
   db.collection(base).onSnapshot(sn=>{const seen=new Set();let ch=false;
    sn.docs.forEach(x=>{const v=x.data();if(!v||!v.t)return;seen.add(x.id);if(dirty.has(x.id)||gone.has(x.id)||fly.has(x.id))return;const n=J(v);if(J(docs.get(x.id))!==n){docs.set(x.id,JSON.parse(n));ch=true}});
    if(sn.metadata?.fromCache)return;
