@@ -47,7 +47,7 @@ async function show(u){
   const t=await u.getIdToken();
   const [us,gs,rs,hs]=await Promise.all([get('/users',t),get('/guests',t),get('/rooms',t),get('/hits',t)]);
   const hits=hs||{},hd=Object.keys(hits),vis=new Set(),hday={};hd.forEach(d=>{const o=hits[d]||{};hday[d]={v:Object.keys(o).length,o:Object.values(o).reduce((x,y)=>x+(+y||0),0)};Object.keys(o).forEach(v=>vis.add(v))});const opens=hd.reduce((x,d)=>x+hday[d].o,0),td=dk(new Date());
-  const users=Object.entries(us).map(([id,v])=>({id,...(v.profile||{}),...(v.seen?{last:v.seen.last,n:v.seen.n}:{})})).filter(x=>x.ok);
+  const users=Object.entries(us).map(([id,v])=>({id,...(v.profile||{}),...(v.seen?{seenAt:v.seen.last,n:v.seen.n}:{})})).filter(x=>x.ok);
   const guests=Object.entries(gs).map(([id,v])=>({id,...v}));
   const rooms=Object.entries(rs).map(([id,v])=>({id,code:v.code||'',owner:v.owner||'',people:Object.keys(v.r||{}).length,items:Object.keys(v.p||{}).length}));
   const logins=users.reduce((a,x)=>a+(x.n||0),0),replies=rooms.reduce((a,x)=>a+x.people,0);
@@ -69,12 +69,12 @@ async function show(u){
   </div>
   <section><h2>Visiteurs uniques par jour, 14 derniers jours</h2><div class="bars">${days.map(d=>{const m=Math.max(1,...days.map(x=>(hday[x]||{v:0}).v));const v=(hday[d]||{v:0}).v;return `<div><em>${v}</em><i style="height:${Math.round(v/m*90)}%"></i><em>${d.slice(8)}/${d.slice(5,7)}</em></div>`}).join('')}</div><p class="note">Compté depuis la mise en ligne du compteur ; un visiteur = un navigateur.</p></section>
   <section><h2>Nouvelles personnes, 14 derniers jours</h2><div class="bars">${days.map(d=>`<div><em>${cnt[d]||0}</em><i style="height:${Math.round((cnt[d]||0)/mx*90)}%"></i><em>${d.slice(8)}/${d.slice(5,7)}</em></div>`).join('')}</div></section>
-  <section><h2>Comptes Google</h2><table><tr><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Adresse</th><th>Ville</th><th>Créé</th><th>Dernière visite</th><th>Visites</th></tr>${users.sort((a,b)=>(b.created||0)-(a.created||0)).map(x=>`<tr><td>${esc(x.first)} ${esc(x.last)}</td><td>${esc(x.email)}</td><td>${esc(x.phone)}</td><td>${esc(x.addr)}</td><td>${esc(x.city)}</td><td>${fd(x.created)}</td><td>${fd(x.last)}</td><td>${x.n||''}</td></tr>`).join('')||'<tr><td colspan="8">Aucun</td></tr>'}</table></section>
+  <section><h2>Comptes Google</h2><table><tr><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Adresse</th><th>Ville</th><th>Créé</th><th>Dernière visite</th><th>Visites</th></tr>${users.sort((a,b)=>(b.created||0)-(a.created||0)).map(x=>`<tr><td>${esc(x.first)} ${esc(x.last)}</td><td>${esc(x.email)}</td><td>${esc(x.phone)}</td><td>${esc(x.addr)}</td><td>${esc(x.city)}</td><td>${fd(x.created)}</td><td>${fd(x.seenAt)}</td><td>${x.n||''}</td></tr>`).join('')||'<tr><td colspan="8">Aucun</td></tr>'}</table></section>
   <section><h2>Invités (ont rejoint avec un code)</h2><table><tr><th>Prénom</th><th>Date</th><th>Shabbat</th></tr>${guests.sort((a,b)=>(b.at||0)-(a.at||0)).map(x=>`<tr><td>${esc(x.name)}</td><td>${fd(x.at)}</td><td>${esc(x.room)}</td></tr>`).join('')||'<tr><td colspan="3">Aucun invité enregistré pour l’instant</td></tr>'}</table><p class="note">Les invités d’avant la mise en place de ce suivi ne sont pas listés.</p></section>
   <section><h2>Shabbats</h2><table><tr><th>Code</th><th>Organisateur</th><th>Réponses</th><th>Éléments</th></tr>${rooms.map(x=>`<tr><td>${esc(x.code)}</td><td>${esc(owners[x.owner]||x.owner)}</td><td>${x.people}</td><td>${x.items}</td></tr>`).join('')||'<tr><td colspan="4">Aucun</td></tr>'}</table></section>
   <p><button id="csv">Exporter les comptes (CSV)</button> <button id="out">Se déconnecter</button></p>`;
   $('#out').onclick=()=>auth.signOut();
-  $('#csv').onclick=()=>{const rows=[['prenom','nom','email','telephone','adresse','ville','cree','derniere_visite','visites'],...users.map(x=>[x.first,x.last,x.email,x.phone,x.addr,x.city,fd(x.created),fd(x.last),x.n||''])];
+  $('#csv').onclick=()=>{const rows=[['prenom','nom','email','telephone','adresse','ville','cree','derniere_visite','visites'],...users.map(x=>[x.first,x.last,x.email,x.phone,x.addr,x.city,fd(x.created),fd(x.seenAt),x.n||''])];
    const csv=rows.map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='comptes.csv';a.click()};
  }catch(e){app.innerHTML='<div class="center"><p>Impossible de lire les données. Les règles de la base doivent autoriser ton compte.</p></div>'}
 }
